@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#006b5e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Burbujas - Punto de Venta</title>
+  <style>
+    :root { --primary: #006b5e; --primary-dark: #004d43; --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 80px; }
+    header { background: var(--primary); color: #fff; padding: 16px; text-align: center; font-weight: 700; font-size: 1.2rem; position: sticky; top: 0; z-index: 10; }
+    .tabs { display: flex; background: #fff; border-bottom: 1px solid #cbd5e1; }
+    .tab { flex: 1; padding: 14px; text-align: center; font-weight: 600; cursor: pointer; border-bottom: 3px solid transparent; }
+    .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+    .container { padding: 16px; max-width: 500px; margin: auto; }
+    .card { background: var(--card); border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 16px; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: #475569; }
+    select, input { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; margin-bottom: 14px; background: #fff; }
+    .toggle-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .toggle-btn { padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-weight: 600; text-align: center; cursor: pointer; }
+    .toggle-btn.selected { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .total-box { background: #ecfdf5; border: 1px solid #a7f3d0; padding: 14px; border-radius: 8px; text-align: center; margin-bottom: 16px; }
+    .total-box span { font-size: 1.6rem; font-weight: 800; color: var(--primary-dark); }
+    button.primary { width: 100%; padding: 15px; background: var(--primary); color: #fff; border: none; border-radius: 10px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+    button.primary:disabled { opacity: 0.6; }
+    .prod-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #e2e8f0; gap: 8px; }
+    .prod-item:last-child { border-bottom: none; }
+    .prod-info { flex: 1; }
+    .prod-info strong { display: block; font-size: 0.95rem; }
+    .prod-info small { color: #64748b; }
+    .price-input { width: 90px; margin: 0; padding: 8px; text-align: right; }
+    .btn-save-sm { padding: 8px 12px; background: var(--primary); color: #fff; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    .hidden { display: none; }
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1e293b; color: #fff; padding: 12px 20px; border-radius: 99px; font-size: 0.9rem; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 50; }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>🫧 Burbujas POS</header>
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('ventas')">Registrar Venta</div>
+    <div class="tab" onclick="switchTab('precios')">Actualizar Precios</div>
+  </div>
+
+  <div class="container">
+    <!-- VISTA VENTAS -->
+    <div id="view-ventas" class="card">
+      <label>Producto</label>
+      <select id="sel-producto" onchange="calcularTotal()">
+        <option value="">Cargando catálogo...</option>
+      </select>
+
+      <label>Cantidad (Litros o Piezas — acepta 0.5)</label>
+      <input type="number" id="inp-cantidad" step="0.5" min="0.5" value="1" oninput="calcularTotal()" />
+
+      <label>Cliente</label>
+      <select id="sel-cliente">
+        <option value="C012">Venta mostrador sin registro</option>
+      </select>
+
+      <label>Canal de Venta</label>
+      <div class="toggle-group" id="grp-canal">
+        <div class="toggle-btn selected" data-val="Mostrador" onclick="selectToggle('grp-canal', this)">🏪 Mostrador</div>
+        <div class="toggle-btn" data-val="WhatsApp" onclick="selectToggle('grp-canal', this)">💬 WhatsApp</div>
+      </div>
+
+      <label>Método de Pago</label>
+      <div class="toggle-group" id="grp-pago">
+        <div class="toggle-btn selected" data-val="Efectivo" onclick="selectToggle('grp-pago', this)">💵 Efectivo</div>
+        <div class="toggle-btn" data-val="Transferencia" onclick="selectToggle('grp-pago', this)">📱 Transferencia</div>
+      </div>
+
+      <div class="total-box">
+        <div>Total a cobrar</div>
+        <span id="txt-total">$0.00</span>
+      </div>
+
+      <button class="primary" id="btn-guardar" onclick="guardarVenta()">Guardar Venta</button>
+    </div>
+
+    <!-- VISTA PRECIOS -->
+    <div id="view-precios" class="card hidden">
+      <p style="margin-top:0; font-size:0.9rem; color:#475569;">Edita el precio de venta y presiona <strong>OK</strong> para actualizarlo al instante en Google Sheets.</p>
+      <div id="lista-precios">Cargando productos...</div>
+    </div>
+  </div>
+
+  <div id="toast">Listo</div>
+
+  <script>
+    // PEGA AQUÍ LA URL DE TU APPS SCRIPT (/exec)
+    const API_URL = "TU_URL_DE_APPS_SCRIPT_AQUI";
+
+    let productos = [];
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js");
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 3000);
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll(".tab").forEach((el, i) => {
+        el.classList.toggle("active", (tab === "ventas" && i === 0) || (tab === "precios" && i === 1));
+      });
+      document.getElementById("view-ventas").classList.toggle("hidden", tab !== "ventas");
+      document.getElementById("view-precios").classList.toggle("hidden", tab !== "precios");
+    }
+
+    function selectToggle(groupId, btn) {
+      document.querySelectorAll(`#${groupId} .toggle-btn`).forEach(b => b.classList.remove("selected"));
+      btn.classList.add("selected");
+    }
+
+    function getToggleVal(groupId) {
+      return document.querySelector(`#${groupId} .toggle-btn.selected`).dataset.val;
+    }
+
+    async function cargarDatos() {
+      try {
+        const res = await fetch(API_URL);
+        const data = await res.json();
+        productos = data.productos;
+
+        const selProd = document.getElementById("sel-producto");
+        selProd.innerHTML = productos.map(p =>
+          `<option value="${p.id}" data-precio="${p.precio}">${p.nombre} ($${p.precio.toFixed(2)})</option>`
+        ).join("");
+
+        const selCli = document.getElementById("sel-cliente");
+        selCli.innerHTML = data.clientes.map(c =>
+          `<option value="${c.id}" ${c.id === "C012" ? "selected" : ""}>${c.id} - ${c.perfil}</option>`
+        ).join("");
+
+        renderListaPrecios();
+        calcularTotal();
+      } catch (err) {
+        showToast("Error al conectar con Google Sheets");
+      }
+    }
+
+    function calcularTotal() {
+      const sel = document.getElementById("sel-producto");
+      const opt = sel.options[sel.selectedIndex];
+      const precio = opt ? Number(opt.dataset.precio || 0) : 0;
+      const cant = Number(document.getElementById("inp-cantidad").value || 0);
+      document.getElementById("txt-total").textContent = `$${(precio * cant).toFixed(2)}`;
+    }
+
+    async function guardarVenta() {
+      const btn = document.getElementById("btn-guardar");
+      const idProducto = document.getElementById("sel-producto").value;
+      const cantidad = Number(document.getElementById("inp-cantidad").value);
+      if (!idProducto || cantidad <= 0) return showToast("Verifica producto y cantidad");
+
+      btn.disabled = true;
+      btn.textContent = "Guardando...";
+
+      try {
+        await fetch(API_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "registrarVenta",
+            idProducto,
+            cantidad,
+            idCliente: document.getElementById("sel-cliente").value,
+            canal: getToggleVal("grp-canal"),
+            metodoPago: getToggleVal("grp-pago")
+          })
+        });
+        showToast("✅ Venta registrada en Sheets");
+        document.getElementById("inp-cantidad").value = 1;
+        calcularTotal();
+      } catch (e) {
+        showToast("❌ Error al guardar");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Guardar Venta";
+      }
+    }
+
+    function renderListaPrecios() {
+      const cont = document.getElementById("lista-precios");
+      cont.innerHTML = productos.map(p => `
+        <div class="prod-item">
+          <div class="prod-info">
+            <strong>${p.nombre}</strong>
+            <small>${p.id} · Costo: $${p.costo.toFixed(2)}</small>
+          </div>
+          <input type="number" step="0.5" class="price-input" id="price-${p.id}" value="${p.precio}" />
+          <button class="btn-save-sm" onclick="actualizarPrecio('${p.id}')">OK</button>
+        </div>
+      `).join("");
+    }
+
+    async function actualizarPrecio(idProducto) {
+      const nuevoPrecio = Number(document.getElementById(`price-${idProducto}`).value);
+      if (nuevoPrecio <= 0) return showToast("Precio inválido");
+      showToast("Actualizando...");
+
+      await fetch(API_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "actualizarPrecio", idProducto, nuevoPrecio })
+      });
+
+      showToast("✅ Precio actualizado");
+      setTimeout(cargarDatos, 1200);
+    }
+
+    cargarDatos();
+  </script>
+</body>
+</html>
